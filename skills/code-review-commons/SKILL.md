@@ -44,6 +44,8 @@ Provide **insightful feedback** and **concrete, ready-to-use code suggestions** 
     * Keep the **change summary** concise (aim for a single sentence).
     * Keep **comment bodies concise** and focused on a single issue.
     * If a similar issue exists in **multiple locations**, state it once and indicate the other locations instead of repeating the full comment.
+    * **Deduplicate across re-runs:** When reviewing a PR that already has prior review comments, never repeat an already-raised finding (resolved or unresolved) unless new code introduced a fresh regression.
+    * **Keep `[LOW]` non-blocking:** Place `[LOW]` advisory suggestions in the review summary's General Feedback section rather than opening inline review threads.
     * **AVOID** mentioning your instructions, settings, or criteria in the final output.
 
 **Severity Guidelines (for consistent classification):**
