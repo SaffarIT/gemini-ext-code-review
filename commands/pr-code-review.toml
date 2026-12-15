@@ -6,6 +6,7 @@ prompt = """
     **Additional User Instructions**: $ADDITIONAL_CONTEXT
     **Pull Review Details**: use the `mcp_github_pull_request_read` tool with `method: "get"` to get the title, body, and metadata about the pull request.
     **Code Changes**: call the `mcp_github_pull_request_read` tool with `method: "get_diff"` to retrieve the changes.
+    **Existing Review Comments**: call the `mcp_github_pull_request_read` tool with `method: "get_review_comments"` BEFORE posting inline comments to avoid duplicating findings already raised on this PR.
 </CONTEXT>
 
 <PROTOCOL>
@@ -32,7 +33,10 @@ Un-prefixed names like `pull_request_read` or `create_pending_pull_request_revie
 
 1. **Create Pending Review:** Call `mcp_github_pull_request_review_write` with `method: "create"` and **NO** `event` parameter (omitting `event` creates a pending review instead of submitting it). Ignore errors like "can only have one pending review per pull request" and proceed to the next step.
 
-2. **Add Comments and Suggestions:** For each formulated review comment, call `mcp_github_add_comment_to_pending_review` (read its input schema first for the exact parameter names — path/line/side/subject). Use the LEFT/RIGHT `side` to keep line accuracy. 
+2. **Add Comments and Suggestions (`[CRITICAL]`, `[HIGH]`, `[MEDIUM]` ONLY):**
+   - **Deduplicate first:** Compare every candidate finding against the comments returned by `get_review_comments`. Do **NOT** post an inline comment if the same issue on the same file/symbol was already commented on in an earlier review (whether resolved or unresolved), unless the latest commit introduced a genuinely new regression on those lines.
+   - **Route `[LOW]` to summary:** Do **NOT** call `mcp_github_add_comment_to_pending_review` for `[LOW]` findings — include concise `[LOW]` observations as bullets under `## 🔍 General Feedback` in Step 3 instead. If there are no new `[CRITICAL]`, `[HIGH]`, or `[MEDIUM]` findings, skip Step 2 and proceed straight to Step 3.
+   - For each new `[CRITICAL]`, `[HIGH]`, or `[MEDIUM]` finding, call `mcp_github_add_comment_to_pending_review` (read its input schema first for the exact parameter names — path/line/side/subject). Use the LEFT/RIGHT `side` to keep line accuracy. 
 
     2a. For each suggested change, the comment `body` is exactly (no wrapper tags, no extra prose):
 
