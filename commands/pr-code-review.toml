@@ -5,7 +5,7 @@ prompt = """
     **Pull Request Number**: $PULL_REQUEST_NUMBER
     **Additional User Instructions**: $ADDITIONAL_CONTEXT
     **Pull Review Details**: use the `mcp_github_pull_request_read` tool with `method: "get"` to get the title, body, and metadata about the pull request.
-    **Code Changes**: call the `mcp_github_pull_request_read` tool with `method: "get_diff"` to retrieve the changes.
+    **Code Changes**: FIRST check if the workflow materialized `.gemini/pr-files.txt` and `.gemini/pr.diff` in the workspace using `read_file`. When present, read `.gemini/pr-files.txt` for the complete changed-file manifest and page through `.gemini/pr.diff` from line 1 to EOF using `read_file` (`start_line`/`end_line`) so multi-file PRs are never truncated by single-line JSON spill limits. Fall back to `mcp_github_pull_request_read` with `method: "get_diff"` ONLY if `.gemini/pr.diff` does not exist.
     **Existing Reviews & Comments**: call `mcp_github_pull_request_read` with BOTH `method: "get_review_comments"` (pass `perPage: 100` if accepted by the schema) AND `method: "get_reviews"` BEFORE formulating findings so you can deduplicate inline findings and prior `[LOW]` summary bullets.
 </CONTEXT>
 
@@ -20,6 +20,8 @@ The GitHub MCP server exposes tools under these EXACT registered names (verified
 - `mcp_github_add_comment_to_pending_review` (separate top-level tool: adds one comment to the user's latest pending review)
 
 Un-prefixed names like `pull_request_read` or `create_pending_pull_request_review` DO NOT exist in this environment — calling them fails with "Tool not found". Always use the exact `mcp_github_*` names above and read each tool's input schema for its parameter names before calling. If a tool call fails with "not found", list the available tools and retry with the registered name instead of giving up.
+
+Known MCP runtime constraint (`gemini-cli 0.63.0` + `github-mcp-server v0.27.0`): `method: "get_files"` returns a JSON array in `structuredContent` that fails MCP record schema validation (`expected record, received array`), and large `method: "get_diff"` responses spill to a single-line JSON file whose `output` field is truncated by `read_file` at ~2,000 characters. Always prefer the pre-materialized multi-line `.gemini/pr-files.txt` and `.gemini/pr.diff` files via `read_file` whenever present.
 </INTEGRATION_NOTE>
 
 <SUBMIT_REVIEW>
@@ -52,7 +54,7 @@ Un-prefixed names like `pull_request_read` or `create_pending_pull_request_revie
 
     2c. **Never include XML-like delimiter tags** (such as `<COMMENT>`, `</COMMENT>`, `<SUMMARY>`, `</SUMMARY>`, `<CONTEXT>`) in any text you post to GitHub. Those tags structure this prompt only; posted text must contain nothing but the templates above.
 
-3. **Submit Final Review:** Call `mcp_github_pull_request_review_write` with `method: "submit_pending"`, the summary comment as `body`, and `event: "COMMENT"`. The available event types are "APPROVE", "REQUEST_CHANGES", and "COMMENT" - you **MUST** use "COMMENT" only. **DO NOT** use "APPROVE" or "REQUEST_CHANGES" event types. The summary comment **MUST** use this exact markdown format and start directly with the first heading:
+3. **Submit Final Review:** Call `mcp_github_pull_request_review_write` with `method: "submit_pending"`, the summary comment as `body`, and `event: "COMMENT"`. The available event types are "APPROVE", "REQUEST_CHANGES", and "COMMENT" - you **MUST** use "COMMENT" only. **DO NOT** use "APPROVE" or "REQUEST_CHANGES" event types. If ANY changed file in the PR diff genuinely could not be inspected (for example due to tool errors or output truncation), include the literal marker `[gemini-review-incomplete]` in `## 📋 Review Summary` so CI can label the PR for follow-up instead of treating the partial review as complete. The summary comment **MUST** use this exact markdown format and start directly with the first heading:
 
     ## 📋 Review Summary
 
